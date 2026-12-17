@@ -2,7 +2,8 @@ import { readProjectNotes } from "./project-notes.mjs";
 import { connectionStatus, parseRepositories, publicWorkspace, readWorkspace, saveWorkspace } from "./workspace.mjs";
 import { readCache } from "./read-cache.mjs";
 import { reviewStatus } from "./review-status.mjs";
-import { readPullActions } from "./review-actions.mjs";
+import { githubIssueRequest } from "./github-issue.mjs";
+import { diffCommentRequest, readPullActions } from "./review-actions.mjs";
 import { liveAgents } from "./live-agents.mjs";
 import { readProtocol, refreshProtocol } from "./linear.mjs";
 import { findMeeting, saveMeeting } from "./meetings.mjs";
@@ -371,6 +372,10 @@ createServer(async (request, response) => {
     }
     return;
   }
+  if (request.url === "/api/github-issue" || request.url.startsWith("/api/github-issue?"))
+    return githubIssueRequest(request, response, github);
+  if (request.method === "POST" && request.url === "/api/diff-comment")
+    return diffCommentRequest(request, response, github);
   if (request.method === "POST" && request.url === "/api/codex")
     return codexRequest(request, response, github);
   if (request.method !== "GET") return response.writeHead(405).end();

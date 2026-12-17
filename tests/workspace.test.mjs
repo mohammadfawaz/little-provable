@@ -124,6 +124,7 @@ async function workspace(t, repositoryPulls = pulls, merged = []) {
           return reply({
             messages: [
               {
+                unread: !refresh,
                 subject: refresh ? "Refreshed" : "Preloaded",
                 sender: "Sample",
               },
@@ -211,6 +212,12 @@ test("Workspace setup saves the repository list and shows connection status", as
 
 test("Review counts, filters and inline actions agree across views", async (t) => {
   const { page: p, jobs, calls } = await workspace(t);
+  assert.equal(await p.locator("#review-office, #inbox").count(), 0);
+  const bell = p.locator("#terminal-attention");
+  await bell.getByText("2").waitFor();
+  await p.keyboard.press("i");
+  await p.getByRole("button", { name: "Needs my attention 2", pressed: true }).waitFor();
+  await p.keyboard.press("Escape");
   const count = p.locator(".pending-reviews");
   assert.equal(await count.innerText(), "2");
   await p.locator("#view-mode").click();
@@ -255,7 +262,7 @@ test("Review counts, filters and inline actions agree across views", async (t) =
   assert.equal(await p.getByLabel("Search by title, author or number").inputValue(), "Updated");
   const ci = row.locator(".inline-ci");
   await ci.getByText("CI passed").waitFor();
-  await ci.getByRole("button", { name: "Refresh CI status" }).click();
+  await ci.getByRole("button", { name: "Sync CI status" }).click();
   await ci.getByText("CI failed").waitFor();
   assert.equal(await p.locator("#dialog-ci .ci-status").count(), 0);
   await p.getByText("View diff").click();
@@ -295,7 +302,7 @@ test("A comment review clears attention until the pull request gets a new commit
   const panel = page.locator("#body");
   const row = panel.locator(".pull-row").filter({ hasText: reviewed.title });
 
-  await page.locator("#inbox").click();
+  await page.locator("#terminal-attention").click();
   await panel.getByRole("button", { name: "Needs my attention 2" }).click();
   await row.getByText("Review required", { exact: true }).waitFor();
   await page.getByLabel("Filter by review status").selectOption({ label: "Review required" });
@@ -337,7 +344,7 @@ test("Completed local and GitHub reviews share the Reviewed by you badge and fil
       review: { outcome: "blocked", summary: "Existing feedback" },
     });
   }
-  await page.locator("#inbox").click();
+  await page.locator("#terminal-attention").click();
   await page.getByRole("button", { name: "All repository PRs 3", exact: true }).click();
   const rows = page.locator(".pull-row");
   await rows.filter({ hasText: pulls[4].title }).getByText("Reviewed by you", { exact: true }).waitFor();
@@ -358,8 +365,8 @@ test("Own pull requests appear in follow-ups when they need work", async (t) => 
   const { page } = await workspace(t, [...ownPulls, pulls[4]]);
   const panel = page.locator("#body");
   const rows = panel.locator(".pull-row");
-  await page.locator("#inbox").click();
-  await panel.getByRole("button", { name: "Requested 0", exact: true }).waitFor();
+  await page.locator("#terminal-attention").click();
+  await panel.getByRole("button", { name: "Requested 0", exact: true }).click();
   assert.equal(await rows.count(), 0);
 
   await panel.getByRole("button", { name: "Needs my attention 1", exact: true }).click();
@@ -395,7 +402,7 @@ test("A verified approval appears while GitHub still returns an older review", a
   const inbox = page.locator("#body");
   const row = inbox.locator(".pull-row").filter({ hasText: reviewed.title });
 
-  await page.locator("#inbox").click();
+  await page.locator("#terminal-attention").click();
   await inbox.getByRole("button", { name: "All repository PRs 2" }).click();
   await row.getByText("Re-review · new commits", { exact: true }).waitFor();
   const job = {
@@ -417,7 +424,7 @@ test("A verified approval appears while GitHub still returns an older review", a
   assert.equal(await published.getAttribute("href"), job.link);
   assert.equal(await inbox.getByText("Approved on GitHub").count(), 0);
   assert.equal(await inbox.locator('a[href*="#pullrequestreview-"]').count(), 1);
-  assert.equal(await row.getByRole("button", { name: "Refresh CI status" }).locator("svg").count(), 2);
+  assert.equal(await row.getByRole("button", { name: "Sync CI status" }).locator("svg").count(), 2);
   await row.getByText("Hide review", { exact: true }).click();
 
   reviewed.myReview = "DISMISSED";
@@ -458,7 +465,7 @@ test("Both modes reuse Google data and fit a phone screen", async (t) => {
     );
     await p.keyboard.press("Escape");
     await p.keyboard.press("g");
-    await p.getByText("Preloaded").waitFor();
+    assert.equal(await p.getByText("Preloaded").evaluate(el => getComputedStyle(el).fontWeight), "700");
     assert.ok(
       await p.evaluate(
         () =>
@@ -468,8 +475,8 @@ test("Both modes reuse Google data and fit a phone screen", async (t) => {
       ),
     );
     if (terminal) {
-      await p.getByText("Refresh inbox").click();
-      await p.getByText("Refreshed").waitFor();
+      await p.locator("#dialog-sync").getByRole("button", { name: "Sync inbox" }).click();
+      assert.equal(await p.getByText("Refreshed").evaluate(el => getComputedStyle(el).fontWeight), "400");
     }
     await p.keyboard.press("Escape");
   }
@@ -615,7 +622,7 @@ test("Calendar offers saving only for verified meeting content", async (t) => {
     });
   });
   await p.keyboard.press("c");
-  await p.getByRole("button", { name: "Refresh agenda" }).click();
+  await p.locator("#dialog-sync").getByRole("button", { name: "Sync agenda" }).click();
   await p.locator(".meeting-saved").waitFor();
   await p
     .getByRole("button", { name: "Save to Obsidian · Real notes" })
@@ -667,6 +674,49 @@ test("Repository tabs distinguish GitHub issues from linked Linear issues", asyn
     await p.locator(".pull-row").first().waitFor();
     await p.keyboard.press("Escape");
   }
+});
+
+test("Activity combines GitHub and Linear and filters before limiting results", async (t) => {
+  const merged = Array.from({ length: 22 }, (_, index) => ({
+    number: index + 1, url: repo + "/pull/" + (index + 1), mergedAt: "2026-12-15T08:00:00Z",
+  }));
+  const { page } = await workspace(t, pulls, merged);
+  const issue = { id: "DEV-8", title: "Fix rendering", url: "https://linear.app/example/issue/DEV-8",
+    updatedAt: "2026-12-16T14:00:00Z", links: [], blockedBy: [], status: "Open" };
+  await page.route("**/api/protocol", (route) => route.fulfill({ json: {
+    syncedAt: "2026-12-17T00:00:00Z", issues: [issue],
+    completed: [{ id: "DEV-7", title: "Ship the fix", url: "https://linear.app/example/issue/DEV-7",
+      completedAt: "2026-12-14T08:00:00Z" }],
+  } }));
+  await page.reload();
+  await page.locator("#view-mode").click();
+  await page.locator("#home-news").getByText(/DEV-8 updated/).waitFor();
+  await page.locator("#terminal-activity").click();
+  await page.locator("#home-date").waitFor();
+  assert.ok(await page.locator("#home-clocks").isVisible());
+  await page.locator("#home-customize").click();
+  await page.getByText("Show on Home").waitFor();
+  await page.locator("#home-customize").click();
+  const rows = page.locator(".activity-row");
+  const source = page.getByLabel("Activity source");
+  const kind = page.getByLabel("Activity type");
+  assert.equal(await rows.count(), 20);
+  assert.equal(await rows.first().getAttribute("href"), issue.url);
+  await source.selectOption("Linear");
+  assert.equal(await rows.count(), 2);
+  await kind.selectOption("completed");
+  assert.equal(await rows.count(), 1);
+  assert.equal(await rows.locator("strong").innerText(), "DEV-7 completed");
+  assert.match(await rows.innerText(), /DEV-7 completed Ship the fix/);
+  await source.selectOption("GitHub");
+  assert.equal(await kind.inputValue(), "");
+  assert.equal(await rows.count(), 20);
+  await kind.selectOption("release");
+  await page.getByText("No matching activity.").waitFor();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await source.selectOption("Linear");
+  assert.ok(await page.locator("#home-clocks").isVisible());
+  assert.ok(await page.locator("#body").evaluate(el => el.scrollWidth <= el.clientWidth));
 });
 
 test("Terminal shows the latest seven days and only active agents", async (t) => {
@@ -900,6 +950,23 @@ test("GitHub and Linear issue actions start draft PR jobs and show the result", 
     }),
   );
   const calls = [];
+  const posted = [];
+  await p.route("**/api/github-issue*", route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const comment = { author: "tester", createdAt: issue.updatedAt, url: issueUrl + "#issuecomment-1" };
+    if (request.method() === "POST") {
+      posted.push(request.postDataJSON());
+      if (posted.length === 1) return route.fulfill({ status: 502, json: { error: "Try again." } });
+      return route.fulfill({ json: { ...comment, body: posted[1].body, url: issueUrl + "#issuecomment-3" } });
+    }
+    assert.equal(url.searchParams.get("url"), issueUrl);
+    const first = url.searchParams.get("page") === "1";
+    return route.fulfill({ json: { ...issue, state: "open", createdAt: issue.updatedAt,
+      body: "## Details\nReproduce with `example`\n<img src=x onerror=alert(1)>",
+      comments: first ? [{ ...comment, body: "First reply" }] :
+        [{ ...comment, body: "Next reply", url: issueUrl + "#issuecomment-2" }], hasMore: first } });
+  });
   let issueChat;
   await p.route("**/api/codex", (r) => {
     const body = r.request().postDataJSON();
@@ -943,12 +1010,33 @@ test("GitHub and Linear issue actions start draft PR jobs and show the result", 
   await p.locator("#view-mode").click();
   await p.keyboard.press("1");
   await p.getByRole("button", { name: "GitHub issues 1" }).click();
-  await p.getByRole("button", { name: "Draft PR", exact: true }).click();
+  const modal = p.locator(".github-issue");
+  await p.locator(".issue-title").click();
+  await modal.getByText("First reply").waitFor();
+  assert.equal(await modal.locator("code").innerText(), "example");
+  assert.equal(await modal.locator("img").count(), 0);
+  await modal.getByText("Load more comments").click();
+  await modal.getByText("Next reply").waitFor();
+  const reply = modal.getByLabel("New issue comment");
+  await reply.fill("My comment");
+  await p.keyboard.press("Escape");
+  await p.locator(".issue-title").click();
+  assert.equal(await reply.inputValue(), "My comment");
+  await modal.getByText("Post to GitHub").click();
+  await modal.getByText("Try again.").waitFor();
+  assert.equal(await reply.inputValue(), "My comment");
+  await modal.getByText("Post to GitHub").click();
+  await modal.getByText("My comment", { exact: true }).waitFor();
+  assert.deepEqual(posted[1], { url: issueUrl, body: "My comment" });
+  assert.equal(await reply.inputValue(), "");
+  await modal.getByRole("button", { name: "Draft PR", exact: true }).click();
   assert.equal(
     await p.getByRole("link", { name: /Open draft PR/ }).getAttribute("href"),
     repo + "/pull/9",
   );
   assert.equal(calls[0].url, issueUrl);
+  await p.keyboard.press("Escape");
+  await modal.getByText("Posted to GitHub.").waitFor();
   await p.keyboard.press("Escape");
   await p.locator("#terminal-protocol").click();
   await p.getByText("Linear fix", { exact: true }).click();
@@ -972,10 +1060,13 @@ test("GitHub and Linear issue actions start draft PR jobs and show the result", 
   const source = await title.boundingBox();
   const chat = await actions.getByRole("button", { name: "Start chat" }).boundingBox();
   assert.ok(chat.x > source.x && Math.abs(chat.y - source.y) < 8);
-  await actions.getByRole("button", { name: "Start chat" }).click();
+  await title.click();
+  await modal.getByText("First reply").waitFor();
+  await modal.getByRole("button", { name: "Start chat" }).click();
   const composer = p.getByRole("textbox", { name: "Ask Codex" });
   await composer.waitFor();
   assert.match(await composer.inputValue(), /GitHub fix/);
+  assert.match(await composer.inputValue(), /Reproduce with/);
   assert.equal(issueChat, undefined);
   await p.getByRole("button", { name: "Send to Codex" }).click();
   await p.getByText("Fixture answer").waitFor();
@@ -1002,4 +1093,76 @@ test("GitHub and Linear issue actions start draft PR jobs and show the result", 
   await active.getByRole("button", { name: "Stop", exact: true }).click();
   await active.getByRole("button", { name: "Draft PR running" }).waitFor({ state: "hidden" });
   await p.getByRole("button", { name: "Draft PR", exact: true }).waitFor();
+});
+
+test("Split diff aligns changes and posts comments against the displayed revision", async (t) => {
+  const { page } = await workspace(t);
+  await page.route("**/api/diff?*", route => route.fulfill({ json: {
+    sha: pulls[0].head, base: "b".repeat(40), total: 1,
+    changes: [{ filename: "demo.ts", status: "modified", additions: 2, deletions: 2,
+      patch: "@@ -8,3 +9,2 @@\n-old\n-extra\n+new\n same\n@@ -50,0 +51 @@\n+last" }],
+  } }));
+  const posts = [];
+  await page.route("**/api/diff-comment", route => {
+    posts.push(route.request().postDataJSON());
+    return posts.length === 2
+      ? route.fulfill({ status: 409, json: { error: "Reopen this diff." } })
+      : route.fulfill({ json: { url: pulls[0].url + "#discussion_r1" } });
+  });
+  await page.locator("#view-mode").click();
+  await page.locator(".workspace-header").getByRole("button", { name: /Review inbox · 2 PRs/ }).click();
+  await page.getByText("All repository PRs 4").click();
+  await page.getByText("View diff").first().click();
+  const diff = page.locator(".diff-viewer");
+  const old = await diff.locator(".deletion").first().boundingBox();
+  const next = await diff.locator(".addition").first().boundingBox();
+  assert.ok(old.x < next.x && old.y === next.y);
+  assert.equal(await diff.locator(".diff-blank").count(), 2);
+  const submit = diff.getByText("Post to GitHub");
+  await diff.getByLabel("Comment on old line 9", { exact: true }).click();
+  assert.ok(await submit.isDisabled());
+  await diff.locator("textarea").fill("Keep this?");
+  await submit.click();
+  await diff.getByText("View comment on GitHub").waitFor();
+  assert.deepEqual(posts[0], { url: pulls[0].url, sha: pulls[0].head, base: "b".repeat(40),
+    path: "demo.ts", side: "LEFT", line: 9, body: "Keep this?" });
+  await diff.getByLabel("Comment on new line 51").click();
+  await diff.locator("textarea").fill("Explain this change");
+  await submit.click();
+  await diff.getByText("Reopen this diff.").waitFor();
+  assert.equal(posts[1].side, "RIGHT");
+  assert.equal(posts[1].line, 51);
+  assert.equal(await diff.locator("textarea").inputValue(), "Explain this change");
+  await diff.getByText("Cancel").click();
+  assert.equal(await diff.locator("textarea").count(), 0);
+});
+
+test("Calendar and issue filters keep compact controls and source links", async (t) => {
+  const { page } = await workspace(t);
+  await page.locator("#view-mode").click();
+  await page.locator("#terminal-calendar").click();
+  const selected = page.locator(".calendar-toolbar .clock-date");
+  const today = await page.locator("#home-date").getAttribute("datetime");
+  assert.equal(await selected.getAttribute("datetime"), today);
+  const next = page.getByRole("button", { name: "Next day" });
+  assert.equal(await next.evaluate(el => getComputedStyle(el).borderTopWidth), "0px");
+  await next.click();
+  assert.notEqual(await selected.getAttribute("datetime"), today);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  assert.equal(await selected.getAttribute("datetime"), today);
+  await page.locator("#terminal-gmail").click();
+  const gmail = page.locator("#dialog-subtitle").getByRole("link", { name: "Open Gmail" });
+  assert.equal(await gmail.innerText(), "");
+  assert.equal(await gmail.getAttribute("href"), "https://mail.google.com/mail/u/0/#inbox");
+  await page.locator("#terminal-protocol").click();
+  const search = page.getByLabel("Search Linear issues");
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 850 });
+    await search.click();
+    assert.equal(await search.evaluate(el => getComputedStyle(el).outlineStyle), "none");
+    const box = await search.boundingBox();
+    const tabs = await page.locator(".signals").boundingBox();
+    assert.ok(Math.abs(box.y + box.height / 2 - tabs.y - tabs.height / 2) < 2);
+    assert.ok(box.x + box.width <= width);
+  }
 });

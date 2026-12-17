@@ -73,7 +73,7 @@ export async function publishReview(url, sha, decision, call = api, signal) {
     pull.user.login === viewer.login
   )
     throw new Error(
-      "PR changed, closed, is a draft, or belongs to you. Refresh before reviewing.",
+      "PR changed, closed, is a draft, or belongs to you. Sync before reviewing.",
     );
   async function verify(review) {
     if (!same(review)) throw new Error("Unexpected review state.");

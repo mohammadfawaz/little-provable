@@ -268,7 +268,7 @@ export async function calendarDay(first, last, timezone) {
 
 export async function importSource(id, start) {
   if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,1024}$/.test(id))
-    throw new Error("Refresh Calendar and try again.");
+    throw new Error("Sync Calendar and try again.");
   const event = await googleRead(
     "google_calendar.fetch",
     "Call Google Calendar fetch for calendar_id primary and event_id " +
@@ -282,7 +282,7 @@ export async function importSource(id, start) {
     Date.parse(event.start_date || event.start) !== Date.parse(start)
   )
     throw new Error(
-      "Could not match this meeting. Refresh Calendar and try again.",
+      "Could not match this meeting. Sync Calendar and try again.",
     );
   return readMeetingSource(event, async (documentId) => {
     const prompt =
@@ -538,7 +538,7 @@ export async function codexRequest(request, response, github) {
       return send(
         {
           error:
-            "Connect Google Calendar in Codex, then select Refresh agenda.",
+            "Connect Google Calendar in Codex, then select Sync.",
         },
         502,
       );
@@ -675,7 +675,7 @@ export async function codexRequest(request, response, github) {
       return send(await applyPullAction(github, input));
     } catch (error) {
       return send({ error: error.code || error.stderr
-        ? "GitHub did not confirm the action. Refresh the PR before retrying."
+        ? "GitHub did not confirm the action. Sync the PR before retrying."
         : error.message }, 409);
     }
   }
@@ -700,7 +700,7 @@ export async function codexRequest(request, response, github) {
       } catch (error) {
         const message =
           error.code || error.stderr
-            ? "GitHub rejected the action or did not confirm it. Refresh the PR before trying again."
+            ? "GitHub rejected the action or did not confirm it. Sync the PR before trying again."
             : error.message;
         return send({ error: message }, 409);
       }
@@ -796,7 +796,7 @@ export async function codexRequest(request, response, github) {
         (action === "review" ? ",reviews" : ""),
     );
     if (pr.state !== "OPEN")
-      return send({ error: "This PR has closed. Refresh GitHub." }, 409);
+      return send({ error: "This PR has closed. Sync GitHub." }, 409);
     const metadata = JSON.stringify({
       title: pr.title,
       body: pr.body?.slice(0, 4000),
@@ -839,7 +839,7 @@ export async function codexRequest(request, response, github) {
       return send(
         {
           error:
-            "Draft or changed PR. Refresh GitHub before starting a review.",
+            "Draft or changed PR. Sync GitHub before starting a review.",
         },
         409,
       );
@@ -853,7 +853,7 @@ export async function codexRequest(request, response, github) {
       review.author?.login?.toLowerCase() === viewer.login.toLowerCase() &&
       ["APPROVED", "COMMENTED", "CHANGES_REQUESTED", "DISMISSED"].includes(review.state));
     if (mine?.commit?.oid === pr.headRefOid && mine.state !== "DISMISSED")
-      return send({ error: "You already reviewed this commit. Refresh GitHub to see the review." }, 409);
+      return send({ error: "You already reviewed this commit. Sync GitHub to see the review." }, 409);
     const previous = latestReview(url);
     const reviewedHead = pr.headRefOid;
     if (previous?.running) return send({ job: previous });
@@ -862,7 +862,7 @@ export async function codexRequest(request, response, github) {
         return send({ job: previous });
       if (!(await wasDismissed(github, previous, viewer.login)))
         return send(
-          { error: "GitHub did not confirm the dismissal. Refresh the PR." },
+          { error: "GitHub did not confirm the dismissal. Sync the PR." },
           409,
         );
       const latest = latestReview(url);

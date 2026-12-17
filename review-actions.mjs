@@ -43,11 +43,55 @@ export async function readPullActions(github, url) {
   };
 }
 
+export async function diffCommentRequest(request, response, github) {
+  response.setHeader("Content-Type", "application/json");
+  const fail = (status, error) => response.writeHead(status).end(JSON.stringify({ error }));
+  if (request.headers.origin !== "http://" + request.headers.host ||
+      request.headers["content-type"] !== "application/json")
+    return fail(403, "Invalid origin or content type.");
+
+  let input;
+  try {
+    request.setEncoding("utf8");
+    let json = "";
+    for await (const chunk of request) {
+      json += chunk;
+      if (json.length > 65536) return fail(413, "The comment is too long.");
+    }
+    input = JSON.parse(json);
+  } catch {
+    return fail(400, "Invalid comment request.");
+  }
+  const { url, sha, base, path, line, side, body } = input ?? {};
+  const match = typeof url === "string" && /^https:\/\/github\.com\/([\w-]+\/[\w.-]+)\/pull\/([1-9]\d*)$/.exec(url);
+  if (!match || /\/\.{1,2}$/.test(match[1]) ||
+      ![sha, base].every(value => typeof value === "string" && /^[a-f0-9]{40}$/.test(value)) ||
+      typeof path !== "string" || !path || path.includes("\0") ||
+      !Number.isSafeInteger(line) || line < 1 || !["LEFT", "RIGHT"].includes(side) ||
+      typeof body !== "string" || !body.trim() || body.includes("\0"))
+    return fail(400, "Select a diff line and enter a comment.");
+
+  const pull = "repos/" + match[1] + "/pulls/" + match[2];
+  try {
+    const pr = await github("api", pull);
+    if (pr.head.sha !== sha || pr.base.sha !== base)
+      return fail(409, "The diff changed. Reopen it and check the line before posting.");
+    if (pr.state !== "open") return fail(409, "This pull request is closed.");
+    const result = await github("api", pull + "/comments", "--method", "POST",
+      "-f", "commit_id=" + sha, "-f", "path=" + path, "-F", "line=" + line,
+      "-f", "side=" + side, "-f", "body=" + body);
+    if (result?.html_url) return response.end(JSON.stringify({ url: result.html_url }));
+  } catch {
+    // The CLI error can include the full comment and command arguments.
+  }
+  return fail(502, "Could not confirm the comment. Check the pull request on GitHub before trying again.");
+}
+
 export async function applyPullAction(github, input) {
   const { url, sha, action, method } = input;
   const status = await readPullActions(github, url);
   if (!sha || sha !== status.head || input.base !== status.base)
-    throw new Error("The PR changed. Refresh and check the latest commit.");
+    throw new Error("The PR changed. Sync and check the latest commit.");
   const [owner, repo, , number] = new URL(url).pathname.slice(1).split("/");
   const path = "repos/" + owner + "/" + repo + "/pulls/" + number;
   if (action === "update-branch") {
@@ -56,10 +100,10 @@ export async function applyPullAction(github, input) {
     return { message: "GitHub is updating the branch." };
   }
   if (action !== "merge-pr" || !status.mergeMethod || status.mergeMethod !== method)
-    throw new Error("GitHub is not ready to merge this PR. Refresh its status.");
+    throw new Error("GitHub is not ready to merge this PR. Sync its status.");
   const result = await github("api", path + "/merge", "--method", "PUT",
     "-f", "sha=" + sha, "-f", "merge_method=" + method);
-  if (!result.merged) throw new Error("GitHub did not confirm the merge. Refresh the PR.");
+  if (!result.merged) throw new Error("GitHub did not confirm the merge. Sync the PR.");
   return { message: "Merged on GitHub." };
 }
 

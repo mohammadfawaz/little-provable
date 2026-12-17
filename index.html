@@ -20,13 +20,6 @@
         <span class="label">Google Calendar</span>
       </button>
       <button
-        id="review-office"
-        class="building district-building"
-        title="PR Review Inbox (I)"
-      >
-        <span class="label">Review Inbox</span>
-      </button>
-      <button
         id="gmail-office"
         class="building district-building"
         title="Gmail Inbox (G)"
@@ -65,8 +58,8 @@
         </button>
         <button
           id="refresh"
-          aria-label="Refresh GitHub"
-          title="Refresh GitHub"
+          aria-label="Sync GitHub"
+          title="Sync GitHub"
         ></button>
         <button
           id="settings"
@@ -122,7 +115,7 @@
             class="terminal-section terminal-repositories"
             aria-labelledby="terminal-repos-heading"
           >
-            <h2 id="terminal-repos-heading">Projects</h2>
+            <div class="projects-heading"><h2 id="terminal-repos-heading">Projects</h2><div id="project-sync"></div></div>
             <table>
               <thead>
                 <tr>
@@ -189,7 +182,7 @@
             </button>
             <button id="terminal-activity" type="button">
               <span class="terminal-icon" aria-hidden="true"></span>
-              <span>GitHub activity</span>
+              <span>Activity</span>
             </button>
             <button id="terminal-weekly" type="button" hidden>
               <span class="terminal-icon" aria-hidden="true"></span>
@@ -199,13 +192,12 @@
         </section>
       </div>
       <div class="workspace-foot">
-        <button id="home-sync" title="Refresh GitHub">Loading GitHub…</button>
+        <span id="home-sync">Loading GitHub…</span>
         <span class="home-keys"><kbd>I</kbd> Inbox <kbd>C</kbd> Calendar <kbd>L</kbd> Linear</span>
         <button id="home-model" title="Open Chats">Chats</button>
       </div>
     </main>
     <footer class="village-dock">
-      <button id="inbox" class="box" disabled>Review inbox</button>
       <div class="box tools">
         <button id="protocol" title="Linear (L)">Linear</button>
         <button id="activity">Activity</button
@@ -223,6 +215,7 @@
           <div id="dialog-subtitle"></div>
         </div>
         <div id="dialog-ci"></div>
+        <div id="dialog-sync"></div>
         <button id="close" aria-label="Close">×</button>
       </div>
       <div id="body"></div>
