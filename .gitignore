@@ -1,0 +1,12 @@
+node_modules/
+app.js
+.DS_Store
+.env
+.env.*
+workspace.json
+workspace.local.json
+.local/
+data/
+*.log
+*.pem
+*.key

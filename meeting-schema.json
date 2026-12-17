@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "area",
+    "summary",
+    "decisions",
+    "discussion",
+    "followUp",
+    "openQuestions",
+    "verification"
+  ],
+  "properties": {
+    "area": { "type": "string" },
+    "summary": { "type": "string" },
+    "decisions": { "type": "string" },
+    "discussion": { "type": "string" },
+    "followUp": { "type": "string" },
+    "openQuestions": { "type": "string" },
+    "verification": { "type": "string" }
+  }
+}

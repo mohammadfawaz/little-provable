@@ -1,0 +1,16 @@
+{
+  "name": "little-provable",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "start": "npm run build && node server.mjs",
+    "test": "npm run build && node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
+  }
+}
